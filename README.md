@@ -11,6 +11,7 @@ ends the cinematic and restores your driving camera.
 - Hides the freeroam HUD during playback and restores it afterwards.
 - Reloads the cinematic after driving to another location or changing cars.
 - Includes FH3's native replay orbit as an alternate sequence.
+- Checks for newer published GitHub releases through FH3 Mod Platform.
 
 ## Requirements
 

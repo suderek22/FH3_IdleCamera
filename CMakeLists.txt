@@ -10,13 +10,17 @@ endif()
 if(NOT EXISTS "${FH3MOD_INCLUDE_DIR}/fh3mod.h" OR NOT EXISTS "${FH3MOD_INCLUDE_DIR}/fh3game.h")
     message(FATAL_ERROR "Set FH3MOD_INCLUDE_DIR to the FH3 Mod Platform SDK include directory.")
 endif()
+enable_language(RC)
+configure_file(src/version.rc.in version.rc @ONLY)
+
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_library(FH3_IdleCamera SHARED src/IdleCamera.cpp src/NativeCamera.cpp src/NativeGarage.cpp src/NativeHud.cpp)
+add_library(FH3_IdleCamera SHARED src/IdleCamera.cpp src/NativeCamera.cpp src/NativeGarage.cpp src/NativeHud.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/version.rc")
 target_compile_features(FH3_IdleCamera PRIVATE cxx_std_17)
 target_compile_definitions(FH3_IdleCamera PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
     IDLE_CAMERA_VERSION="${PROJECT_VERSION}")
 target_include_directories(FH3_IdleCamera PRIVATE "${FH3MOD_INCLUDE_DIR}")
-target_compile_options(FH3_IdleCamera PRIVATE /W4 /WX /permissive-)
+target_compile_options(FH3_IdleCamera PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/W4;/WX;/permissive->)
 target_link_libraries(FH3_IdleCamera PRIVATE user32 xinput)
 
 if(BUILD_TESTING)

@@ -300,6 +300,7 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     info.name = "FH3 Idle Camera";
     info.version = IDLE_CAMERA_VERSION;
     info.github_repo = "suderek22/FH3_IdleCamera";
+    info.check_updates = 1;
     info.platform_version = "1.4.2";
     info.description = "Autoshow cinematics for a parked car in freeroam.";
     info.offline_only = 1;
