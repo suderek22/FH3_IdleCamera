@@ -30,7 +30,7 @@ const unsigned char* image = nullptr;
 using HudUpdate = void (*)(void*);
 HudUpdate originalHudUpdate = nullptr;
 std::atomic<std::uint64_t> gameplaySeen{0};
-std::atomic<bool> enabled{false};
+std::atomic<bool> enabled{true};
 std::atomic<bool> hideHud{true};
 std::atomic<bool> garageMode{false};
 bool garageAssetsAvailable = false;
@@ -262,7 +262,7 @@ DWORD WINAPI Install(void*) {
     else
         api->log(mod, "Native HUD opacity hooks ready.");
     if (garage.Configure(image) || garageAssetsAvailable) api->log(mod, garage.Status());
-    api->log(mod, "FH3 orbit development backend ready. Enable it from the MODS page.");
+    api->log(mod, "Idle Camera ready.");
     return 0;
 }
 
@@ -298,10 +298,10 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     FH3ModInfo info{};
     info.size = sizeof info;
     info.name = "FH3 Idle Camera";
-    info.version = "1.0.0-dev";
+    info.version = IDLE_CAMERA_VERSION;
     info.github_repo = "suderek22/FH3_IdleCamera";
     info.platform_version = "1.4.2";
-    info.description = "Experimental automatic orbit camera for a parked car in freeroam.";
+    info.description = "Autoshow cinematics for a parked car in freeroam.";
     info.offline_only = 1;
     mod = api->register_mod(&info);
     if (!mod) return 1;
@@ -310,12 +310,14 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     wchar_t dllPath[MAX_PATH]{};
     const DWORD pathLength = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), dllPath, MAX_PATH);
     garageAssetsAvailable = pathLength && pathLength < MAX_PATH && garage.RegisterAssets(api, mod, dllPath);
+    garageMode.store(garageAssetsAvailable);
     if (!garageAssetsAvailable) api->log(mod, garage.Status());
     FH3Setting toggle{};
     toggle.size = sizeof toggle;
     toggle.key = "Enabled";
     toggle.label = "Enable idle camera";
-    toggle.description = "Try the native orbit after the car sits idle. Off at startup.";
+    toggle.description = "Play a cinematic after the car sits idle.";
+    toggle.value = 1;
     toggle.on_change = [](void*, const char*, int value) { enabled.store(value != 0); };
     if (!api->add_setting(mod, &toggle)) return 1;
 
@@ -329,16 +331,16 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     if (!api->add_setting(mod, &hud)) return 1;
 
     if (garageAssetsAvailable) {
-        static const char* const modes[] = {"Replay orbit", "Original Autoshow (experimental)"};
+        static const char* const modes[] = {"Autoshow", "Replay orbit"};
         FH3Setting mode{};
         mode.size = sizeof mode;
         mode.key = "CameraMode";
         mode.label = "Cinematic sequence";
-        mode.description = "Choose the native replay orbit or the camera-only Autoshow sequence.";
+        mode.description = "Choose the Autoshow sequence or the native replay orbit.";
         mode.kind = FH3_SETTING_CHOICE;
         mode.choices = modes;
         mode.choice_count = 2;
-        mode.on_change = [](void*, const char*, int value) { garageMode.store(value == 1); };
+        mode.on_change = [](void*, const char*, int value) { garageMode.store(value == 0); };
         if (!api->add_setting(mod, &mode)) return 1;
     }
 

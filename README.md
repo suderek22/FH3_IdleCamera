@@ -1,40 +1,81 @@
-# FH3 Idle Camera
+# IdleCamera
 
-Port of [FH2 IdleCamera](https://github.com/suderek22/FH2_IdleCamera) for the Xbox One build of Forza Horizon 3 (1.0.125.0) running in Azimuth. It loads through [FH3 Mod Platform 1.4.2](https://github.com/Levilente/FH3_ModPlatform/releases/tag/v1.4.2).
+A Forza Horizon 3 mod for FH3 Mod Platform. When your car sits idle in
+freeroam, the Autoshow cinematic plays around it. Driving input or movement
+ends the cinematic and restores your driving camera.
 
-In freeroam, enable **FH3 Idle Camera** from the MODS page. The camera starts after the car sits idle for 20 seconds by default. The delay can be set from 10 to 60 seconds in five-second steps and is saved in `FH3_IdleCamera.ini`. Driving input returns the previous camera. The enable switch resets to Off at startup.
+## Features
 
-- **Replay orbit** uses FH3's car-relative replay shots.
-- **Original Autoshow (experimental)** uses FH3's copy of the 12-cut sequence used by the FH2 mod. Prepare the garage assets to make this choice available.
-- **Hide game HUD** hides the freeroam HUD while the cinematic is active. It defaults to On for each session.
+- Starts after the car has been idle for a configurable time (default 20 s).
+- Plays the original 12-cut Autoshow sequence from your copy of FH3.
+- Hides the freeroam HUD during playback and restores it afterwards.
+- Reloads the cinematic after driving to another location or changing cars.
+- Includes FH3's native replay orbit as an alternate sequence.
 
-This development branch is configured for offline play. Keyboard, mouse, and XInput are sampled along with car speed. Wheel controls below the speed threshold still need validation.
+## Requirements
 
-## Build and install
+- Azimuth with Forza Horizon 3 1.0.125.0.
+- [FH3 Mod Platform 1.4.2](https://github.com/Levilente/FH3_ModPlatform/releases/tag/v1.4.2).
+- Python 3 for the Autoshow installer.
 
-Use CMake and an x64 MSVC toolchain. Point `FH3MOD_INCLUDE_DIR` at the `include` folder of an FH3 Mod Platform checkout at tag `v1.4.2`.
+## Installation
+
+Extract the release ZIP and close Azimuth. In PowerShell, run the installer
+with the folder that contains `azimuth.exe`:
 
 ```powershell
-cmake -S . -B build -A x64 -DFH3MOD_INCLUDE_DIR="path/to/FH3_ModPlatform/include"
+.\Install.ps1 -GameFolder 'F:\fh3port-windows'
+```
+
+If Azimuth stores FH3 elsewhere, also pass `-GameMount '<path to the FH3 Mount folder>'`.
+The installer builds the camera and freeroam assets from the installed game
+and copies them alongside the DLL in `fh3-mods`. The ZIP contains the mod
+and the preparation scripts. The stock game archives stay intact.
+
+For replay orbit alone, copy `fh3-mods\FH3_IdleCamera.dll` from the ZIP into
+your launcher's `fh3-mods` folder.
+
+## Settings
+
+Open **Pause > Settings > MODS** and select **FH3 Idle Camera**.
+
+1. **Enable idle camera:** ON by default.
+2. **Hide game HUD:** ON by default.
+3. **Cinematic sequence:** Autoshow by default with the assets installed.
+   Replay orbit is available as an alternative and is used by a DLL-only install.
+4. **Idle delay (seconds):** 10 to 60 in steps of five, default 20. Saved in
+   `fh3-mods\FH3_IdleCamera.ini`.
+
+The two toggles and the sequence choice reset to their defaults on each launch.
+
+## Known incompatibilities
+
+- Mods that replace the same offline freeroam entity files can prevent Autoshow
+  from loading. Check `fh3-mods\platform.log` for the file and its owner.
+- Other camera or HUD-hiding mods can compete for control.
+- The mod runs offline. DLC transitions and wheel input below the movement
+  threshold still need in-game verification.
+
+## Build
+
+Requires Windows x64, Visual Studio C++ Build Tools, CMake, and the FH3 Mod
+Platform 1.4.2 SDK.
+
+```powershell
+cmake -S . -B build -A x64 -DFH3MOD_INCLUDE_DIR='<path to FH3 Mod Platform>\include'
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-With Azimuth closed, copy `build/Release/FH3_IdleCamera.dll` into `fh3-mods` beside `azimuth.exe`.
+The build produces `build\Release\FH3_IdleCamera.dll`. The installer uses
+`prepare-garage.ps1` and `prepare-garage-entities.py` to generate the optional
+Autoshow assets locally.
 
-## Prepare the Autoshow sequence
+## License
 
-Run the scripts against the `Mount` directory in your FH3 installation. The first extracts and retargets the 71.2-second camera sequence from your own copy of the game. The second adds a dedicated cutscene component to the offline freeroam BXML for Australia, Island, and Mountain. It preserves the stock entity data and leaves the car, audio, and other objects out of the cinematic.
+GPL-3.0. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
-```powershell
-.\prepare-garage.ps1 -GameMount "path\to\Opus\Mount"
-python .\prepare-garage-entities.py "path\to\Opus\Mount" dist\garage
-```
+## Credits
 
-Copy the resulting `dist/garage` folder to `fh3-mods/FH3_IdleCamera/garage` with Azimuth closed. On launch, the platform registers the camera sequence and three freeroam entity files as media overrides. If another mod owns one of those files, the garage option is unavailable and the replay orbit remains usable.
-
-## Verify in game
-
-In freeroam, enable the mod, park, and let the full idle delay elapse. Test both camera modes and the HUD switch. Resume driving during a shot and verify the previous view returns. Check `fh3-mods/platform.log` for the activation, camera restoration, and HUD messages. Test pause, map, event entry, car swaps, and DLC regions before treating the build as a release.
-
-See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for the FH3-ANNA research used by this port.
+- Author: suderek
+- Mod idea: Don Joewon Song

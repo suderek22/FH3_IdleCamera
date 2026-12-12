@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
-    [string]$GameMount
+    [string]$GameMount,
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'dist\garage')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,7 +101,7 @@ foreach ($cut in $cuts) {
     }
 }
 
-$directory = Join-Path $PSScriptRoot 'dist\garage'
+$directory = $OutputDirectory
 $null = New-Item -ItemType Directory -Path $directory -Force
 $output = Join-Path $directory 'IdleCameraGarage.xml'
 $writerSettings = [Xml.XmlWriterSettings]::new()
@@ -112,4 +113,4 @@ try {
 } finally {
     $writer.Dispose()
 }
-Write-Host "Prepared 12 original garage cuts for research at $output."
+Write-Host "Prepared 12 original garage cuts at $output."
