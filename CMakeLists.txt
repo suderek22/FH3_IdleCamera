@@ -11,7 +11,7 @@ if(NOT EXISTS "${FH3MOD_INCLUDE_DIR}/fh3mod.h" OR NOT EXISTS "${FH3MOD_INCLUDE_D
     message(FATAL_ERROR "Set FH3MOD_INCLUDE_DIR to the FH3 Mod Platform SDK include directory.")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_library(FH3_IdleCamera SHARED src/IdleCamera.cpp src/NativeCamera.cpp)
+add_library(FH3_IdleCamera SHARED src/IdleCamera.cpp src/NativeCamera.cpp src/NativeGarage.cpp src/NativeHud.cpp)
 target_compile_features(FH3_IdleCamera PRIVATE cxx_std_17)
 target_compile_definitions(FH3_IdleCamera PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_include_directories(FH3_IdleCamera PRIVATE "${FH3MOD_INCLUDE_DIR}")

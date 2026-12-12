@@ -1,6 +1,8 @@
 // FH3 native camera layout adapted from FH3-ANNA. See THIRD-PARTY-NOTICES.txt.
 #include "NativeCamera.h"
 
+#include "NativeShared.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -8,6 +10,11 @@
 namespace idle_camera {
 namespace {
 
+constexpr auto kPresentationManager = 0x4E5BB48;
+constexpr auto kGetPresentation = 0x1724E60;
+constexpr auto kGetPlayerViews = 0x1920460;
+constexpr auto kClearCinematicViews = 0x19345D0;
+constexpr auto kCinematicVtable = 0x4712370;
 constexpr auto kDirectorGlobal = 0x4E6CAF0;
 constexpr auto kGetGroup = 0x447250;
 constexpr auto kSetGroup = 0x18F0F40;
@@ -156,6 +163,60 @@ bool NativeCamera::Stop() {
     }
     previousGroup_ = -1;
     return owned;
+}
+
+std::uintptr_t NativeCamera::Presentation() const {
+    const auto manager = Read<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(image_) + kPresentationManager);
+    return manager ? reinterpret_cast<std::uintptr_t (*)(std::uintptr_t)>(image_ + kGetPresentation)(manager) : 0;
+}
+
+bool NativeCamera::SaveGarageView() {
+    garageView_ = {};
+    presentation_ = 0;
+    static constexpr unsigned char presentation[] = {0x48, 0x8B, 0x41, 0x58, 0xC3};
+    static constexpr unsigned char views[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x44, 0x8B, 0x41, 0x18};
+    static constexpr unsigned char clear[] = {0x48, 0x89, 0x5C, 0x24, 8, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x79, 0x70};
+    if (std::memcmp(image_ + kGetPresentation, presentation, sizeof presentation) ||
+        std::memcmp(image_ + kGetPlayerViews, views, sizeof views) ||
+        std::memcmp(image_ + kClearCinematicViews, clear, sizeof clear) ||
+        !Capture(garageView_) || garageView_.group > 4) return false;
+    presentation_ = Presentation();
+    return presentation_ != 0;
+}
+
+bool NativeCamera::RestoreGarageView() {
+    const auto base = reinterpret_cast<std::uintptr_t>(image_);
+    const auto director = Read<std::uintptr_t>(base + kDirectorGlobal);
+    if (!presentation_ || Presentation() != presentation_ || director != garageView_.director ||
+        !director || Read<std::uintptr_t>(director) != base + kDirectorVtable) return false;
+
+    const auto groups = Read<std::uintptr_t>(director + 0x1A8);
+    const auto count = Count(groups, Read<std::uintptr_t>(director + 0x1B0), kGroupSize);
+    const auto depth = Read<std::size_t>(director + 0x1F0);
+    const auto group = garageView_.group;
+    if (group < 0 || static_cast<std::size_t>(group) >= count || count > 32 || !depth || depth > 32 ||
+        Read<std::uintptr_t>(groups + group * kGroupSize + 0x30) != garageView_.previousCamera)
+        return false;
+    const auto* current = reinterpret_cast<const int* (*)(std::uintptr_t)>(image_ + kGetGroup)(director + 0x1D0);
+    const auto active = Read<std::uintptr_t>(director + 0x228);
+    if (!current || !active) return false;
+    const bool savedView = *current == group && active == garageView_.previousCamera;
+    if (!savedView && Read<std::uintptr_t>(active) != base + kCinematicVtable) return false;
+
+    // Mirror States::StopCutscene's presentation cleanup after the owned component
+    // has stopped, then reactivate the saved driving group on the same director.
+    NativeShared views;
+    __try {
+        reinterpret_cast<void (*)(std::uintptr_t, NativeShared*)>(image_ + kGetPlayerViews)(presentation_, &views);
+        if (!views.object) return false;
+        reinterpret_cast<void (*)(std::uintptr_t)>(image_ + kClearCinematicViews)(views.object);
+    } __finally {
+        ReleaseNativeShared(views);
+    }
+    SetGroup(director, group);
+    View restored;
+    return Capture(restored) && restored.director == director && restored.group == group &&
+        restored.previousCamera == garageView_.previousCamera;
 }
 
 } // namespace idle_camera

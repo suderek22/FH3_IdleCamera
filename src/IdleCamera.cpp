@@ -1,5 +1,7 @@
 #include "IdleDetector.h"
 #include "NativeCamera.h"
+#include "NativeHud.h"
+#include "NativeGarage.h"
 
 #include <windows.h>
 #include <Xinput.h>
@@ -29,6 +31,9 @@ using HudUpdate = void (*)(void*);
 HudUpdate originalHudUpdate = nullptr;
 std::atomic<std::uint64_t> gameplaySeen{0};
 std::atomic<bool> enabled{false};
+std::atomic<bool> hideHud{true};
+std::atomic<bool> garageMode{false};
+bool garageAssetsAvailable = false;
 std::atomic<int> delay{20};
 std::atomic<DWORD> callbackThread{0};
 std::atomic<bool> faulted{false};
@@ -36,6 +41,9 @@ wchar_t iniPath[MAX_PATH]{};
 
 IdleDetector detector;
 NativeCamera camera;
+NativeHud nativeHud;
+NativeGarage garage;
+const char* lastGarageStatus = nullptr;
 std::uintptr_t activeCar = 0;
 std::uint64_t previousTick = 0;
 bool attempted = false;
@@ -122,12 +130,19 @@ Sample ReadSample(void* controller, std::uint64_t now) {
     return sample;
 }
 
+void LogGarageStatus() {
+    if (garage.Status() == lastGarageStatus) return;
+    lastGarageStatus = garage.Status();
+    api->log(mod, lastGarageStatus);
+}
+
 void Tick(void* controller) {
     const auto now = GetTickCount64();
     const auto seen = gameplaySeen.load();
     const bool frameGap = previousTick && (now < previousTick || now - previousTick > kMaxGapMs);
     previousTick = now;
-    const bool active = camera.Active();
+    const bool garageActive = garage.Active();
+    const bool active = camera.Active() || garageActive;
     const bool optedIn = enabled.load();
     const bool eligible = (optedIn || active) && seen && seen <= now && now - seen <= kPermissionFreshMs && Foreground() &&
         !frameGap && (active || camera.Ready());
@@ -142,21 +157,51 @@ void Tick(void* controller) {
     if (result.state != State::Ready) attempted = false;
 
     if (active) {
-        if (result.state == State::Ready && sample.car == activeCar && camera.Update(now)) return;
-        const bool restored = camera.Stop();
-        if (!camera.Active()) {
+        const bool sameMode = garageActive == garageMode.load();
+        if (sameMode && result.state == State::Ready && sample.car == activeCar &&
+            (garageActive ? garage.Update(sample.car, now) : camera.Update(now))) {
+            if (garageActive) LogGarageStatus();
+            nativeHud.Request(hideHud.load());
+            return;
+        }
+        nativeHud.Request(false);
+        bool restored = false;
+        if (garageActive) {
+            if (garage.Stop() && garage.OwnsStoppedScene()) restored = camera.RestoreGarageView();
+        } else {
+            restored = camera.Stop();
+        }
+        if (!garage.Active() && !camera.Active()) {
             activeCar = 0;
             api->log(mod, restored ? "Restored driving camera." : "Cinematic camera ownership ended.");
         }
-    } else if (result.state == State::Ready && !attempted) {
-        attempted = true;
-        if (camera.Start(now)) {
-            activeCar = sample.car;
-            api->log(mod, "Started FH3 native orbit.");
-        } else {
-            api->log(mod, "FH3 native orbit unavailable in this scene.");
-        }
+        return;
     }
+    if (result.state != State::Ready || !garageMode.load()) {
+        garage.Stop();
+        lastGarageStatus = nullptr;
+    }
+    if (result.state != State::Ready || attempted) return;
+    if (garageMode.load()) {
+        if (!camera.SaveGarageView()) {
+            attempted = true;
+            api->log(mod, "Could not capture the driving view for garage playback.");
+            return;
+        }
+        const bool started = garage.Start(sample.car, now);
+        LogGarageStatus();
+        attempted = started || !garage.Waiting();
+        if (!started) return;
+    } else {
+        attempted = true;
+        if (!camera.Start(now)) {
+            api->log(mod, "FH3 native orbit unavailable in this scene.");
+            return;
+        }
+        api->log(mod, "Started FH3 native orbit.");
+    }
+    activeCar = sample.car;
+    nativeHud.Request(hideHud.load());
 }
 
 void HudTick(void* controller) {
@@ -169,8 +214,10 @@ void HudTick(void* controller) {
         Tick(controller);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         faulted.store(true);
+        nativeHud.Request(false);
         __try {
             camera.Stop();
+            if (garage.Stop() && garage.OwnsStoppedScene()) camera.RestoreGarageView();
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
         api->log(mod, "Native camera or telemetry fault. Restart the game before retrying.");
@@ -210,6 +257,11 @@ DWORD WINAPI Install(void*) {
         api->log(mod, "Camera hooks unavailable. Check the platform log for hook conflicts.");
         return 0;
     }
+    if (!nativeHud.Install(api, mod, const_cast<unsigned char*>(image)))
+        api->log(mod, "HUD hiding unavailable. Cinematics will leave the HUD visible.");
+    else
+        api->log(mod, "Native HUD opacity hooks ready.");
+    if (garage.Configure(image) || garageAssetsAvailable) api->log(mod, garage.Status());
     api->log(mod, "FH3 orbit development backend ready. Enable it from the MODS page.");
     return 0;
 }
@@ -255,6 +307,10 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     if (!mod) return 1;
 
     LoadSettings();
+    wchar_t dllPath[MAX_PATH]{};
+    const DWORD pathLength = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), dllPath, MAX_PATH);
+    garageAssetsAvailable = pathLength && pathLength < MAX_PATH && garage.RegisterAssets(api, mod, dllPath);
+    if (!garageAssetsAvailable) api->log(mod, garage.Status());
     FH3Setting toggle{};
     toggle.size = sizeof toggle;
     toggle.key = "Enabled";
@@ -262,6 +318,29 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     toggle.description = "Try the native orbit after the car sits idle. Off at startup.";
     toggle.on_change = [](void*, const char*, int value) { enabled.store(value != 0); };
     if (!api->add_setting(mod, &toggle)) return 1;
+
+    FH3Setting hud{};
+    hud.size = sizeof hud;
+    hud.key = "HideHud";
+    hud.label = "Hide game HUD";
+    hud.description = "Hide the freeroam HUD while the idle camera plays.";
+    hud.value = 1;
+    hud.on_change = [](void*, const char*, int value) { hideHud.store(value != 0); };
+    if (!api->add_setting(mod, &hud)) return 1;
+
+    if (garageAssetsAvailable) {
+        static const char* const modes[] = {"Replay orbit", "Original Autoshow (experimental)"};
+        FH3Setting mode{};
+        mode.size = sizeof mode;
+        mode.key = "CameraMode";
+        mode.label = "Cinematic sequence";
+        mode.description = "Choose the native replay orbit or the camera-only Autoshow sequence.";
+        mode.kind = FH3_SETTING_CHOICE;
+        mode.choices = modes;
+        mode.choice_count = 2;
+        mode.on_change = [](void*, const char*, int value) { garageMode.store(value == 1); };
+        if (!api->add_setting(mod, &mode)) return 1;
+    }
 
     FH3Setting slider{};
     slider.size = sizeof slider;

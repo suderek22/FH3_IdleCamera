@@ -12,6 +12,8 @@ public:
     bool Start(std::uint64_t now);
     bool Update(std::uint64_t now);
     bool Stop();
+    bool SaveGarageView();
+    bool RestoreGarageView();
     bool Active() const { return previousGroup_ >= 0; }
 
 private:
@@ -29,9 +31,12 @@ private:
     bool Select(const View& view, std::uint64_t now);
     std::uint64_t ShotDuration(const View& view) const;
     void SetGroup(std::uintptr_t director, int group);
+    std::uintptr_t Presentation() const;
 
     const unsigned char* image_ = nullptr;
     View lease_{};
+    View garageView_{};
+    std::uintptr_t presentation_ = 0;
     int previousGroup_ = -1;
     double previousTime_ = 0;
     std::size_t shot_ = 0;
