@@ -9,7 +9,7 @@ namespace idle_camera {
 
 class NativeGarage {
 public:
-    bool RegisterAssets(const FH3ModApi* api, FH3Mod* mod, const wchar_t* dllPath);
+    bool RegisterAssets(const FH3ModApi* api, FH3Mod* mod, const wchar_t* mount);
     bool Configure(const unsigned char* image);
     bool Start(std::uintptr_t car, std::uint64_t now);
     bool Update(std::uintptr_t car, std::uint64_t now);

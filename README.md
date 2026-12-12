@@ -17,24 +17,13 @@ ends the cinematic and restores your driving camera.
 
 - Azimuth with Forza Horizon 3 1.0.125.0.
 - [FH3 Mod Platform 1.4.2](https://github.com/Levilente/FH3_ModPlatform/releases/tag/v1.4.2).
-- Python 3 for the Autoshow installer.
 
 ## Installation
 
-Extract the release ZIP and close Azimuth. In PowerShell, run the installer
-with the folder that contains `azimuth.exe`:
-
-```powershell
-.\Install.ps1 -GameFolder 'F:\fh3port-windows'
-```
-
-If Azimuth stores FH3 elsewhere, also pass `-GameMount '<path to the FH3 Mount folder>'`.
-The installer builds the camera and freeroam assets from the installed game
-and copies them alongside the DLL in `fh3-mods`. The ZIP contains the mod
-and the preparation scripts. The stock game archives stay intact.
-
-For replay orbit alone, copy `fh3-mods\FH3_IdleCamera.dll` from the ZIP into
-your launcher's `fh3-mods` folder.
+With Azimuth closed, copy `FH3_IdleCamera.dll` into the launcher's `fh3-mods`
+folder and start the game. The DLL prepares the Autoshow sequence and its
+freeroam overrides from your installed FH3 archives at startup. The platform
+manages the overrides and the stock archives stay intact.
 
 ## Settings
 
@@ -42,8 +31,8 @@ Open **Pause > Settings > MODS** and select **FH3 Idle Camera**.
 
 1. **Enable idle camera:** ON by default.
 2. **Hide game HUD:** ON by default.
-3. **Cinematic sequence:** Autoshow by default with the assets installed.
-   Replay orbit is available as an alternative and is used by a DLL-only install.
+3. **Cinematic sequence:** Autoshow by default. Replay orbit is available as
+   an alternative and is used if Autoshow assets could not be prepared.
 4. **Idle delay (seconds):** 10 to 60 in steps of five, default 20. Saved in
    `fh3-mods\FH3_IdleCamera.ini`.
 
@@ -68,9 +57,8 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The build produces `build\Release\FH3_IdleCamera.dll`. The installer uses
-`prepare-garage.ps1` and `prepare-garage-entities.py` to generate the optional
-Autoshow assets locally.
+The build produces `build\Release\FH3_IdleCamera.dll`. CMake fetches pinned
+miniz and pugixml sources and links both into the DLL.
 
 ## License
 

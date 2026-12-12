@@ -1,11 +1,9 @@
 #include "NativeGarage.h"
+#include "GarageAssets.h"
 
 #include "NativeShared.h"
 #include <cmath>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <vector>
 
 #include "fh3mod.h"
 
@@ -59,38 +57,24 @@ bool IsStopped(std::uintptr_t scene) {
 
 } // namespace
 
-bool NativeGarage::RegisterAssets(const FH3ModApi* api, FH3Mod* mod, const wchar_t* dllPath) {
-    const auto folder = std::filesystem::path(dllPath).parent_path() / "FH3_IdleCamera" / "garage";
-    struct File {
-        const char* local;
-        const char* media;
-        std::vector<char> bytes{};
-    };
-    File files[] = {
-        {"IdleCameraGarage.xml", "Cinematics/Global/IdleCamera/IdleCameraGarage.xml"},
-        {"Australia/entities_offline_freeroam.xml", "EntityModel/Entities/Australia/entities_offline_freeroam.xml"},
-        {"Island/entities_offline_freeroam.xml", "EntityModel/Entities/Island/entities_offline_freeroam.xml"},
-        {"Mountain/entities_offline_freeroam.xml", "EntityModel/Entities/Mountain/entities_offline_freeroam.xml"}
-    };
-    for (auto& file : files) {
-        std::ifstream input(folder / file.local, std::ios::binary | std::ios::ate);
-        if (!input) return false;
-        const auto size = input.tellg();
-        if (size <= 0 || size > 4 * 1024 * 1024) return false;
-        file.bytes.resize(static_cast<std::size_t>(size));
-        input.seekg(0);
-        if (!input.read(file.bytes.data(), size)) return false;
+bool NativeGarage::RegisterAssets(const FH3ModApi* api, FH3Mod* mod, const wchar_t* mount) {
+    GarageAssets files;
+    std::string error;
+    if (!PrepareGarageAssets(mount, files, error)) {
+        api->log(mod, error.c_str());
+        return false;
     }
     for (const auto& file : files) {
-        if (!api->set_file(mod, file.media, file.bytes.data(), file.bytes.size())) {
+        if (!api->set_file(mod, file.overridePath, file.bytes.data(), file.bytes.size())) {
             for (const auto& registered : files) {
                 if (&registered == &file) break;
-                api->clear_file(mod, registered.media);
+                api->clear_file(mod, registered.overridePath);
             }
             status_ = "Garage asset registration failed. Check the platform log for media conflicts.";
             return false;
         }
     }
+    api->log(mod, "Prepared Autoshow assets from the installed game.");
     assets_ = true;
     return true;
 }

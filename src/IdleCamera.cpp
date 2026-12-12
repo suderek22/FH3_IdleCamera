@@ -308,9 +308,7 @@ FH3MOD_EXPORT int fh3mod_init(const FH3ModApi* platform) {
     if (!mod) return 1;
 
     LoadSettings();
-    wchar_t dllPath[MAX_PATH]{};
-    const DWORD pathLength = GetModuleFileNameW(reinterpret_cast<HMODULE>(&__ImageBase), dllPath, MAX_PATH);
-    garageAssetsAvailable = pathLength && pathLength < MAX_PATH && garage.RegisterAssets(api, mod, dllPath);
+    garageAssetsAvailable = garage.RegisterAssets(api, mod, api->game_dir);
     garageMode.store(garageAssetsAvailable);
     if (!garageAssetsAvailable) api->log(mod, garage.Status());
     FH3Setting toggle{};
